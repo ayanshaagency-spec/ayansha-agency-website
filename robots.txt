@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ayanshaagency-spec.github.io/ayansha-agency-website/sitemap.xml
