@@ -1,0 +1,32 @@
+name: Test Ayansha WhatsApp Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "whatsapp-backend/**"
+      - ".github/workflows/whatsapp-backend.yml"
+  pull_request:
+    paths:
+      - "whatsapp-backend/**"
+      - ".github/workflows/whatsapp-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: whatsapp-backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run webhook tests
+        run: npm test
