@@ -131,16 +131,38 @@ const server = http.createServer(async (req, res) => {
     const mode = url.searchParams.get("hub.mode");
     const token = url.searchParams.get("hub.verify_token");
     const challenge = url.searchParams.get("hub.challenge");
-    if (mode === "subscribe" && VERIFY_TOKEN && token === VERIFY_TOKEN && challenge) {
-      return send(res, 200, challenge);
-    }
+    const verified = mode === "subscribe" && Boolean(VERIFY_TOKEN) && token === VERIFY_TOKEN && Boolean(challenge);
+    console.log(JSON.stringify({
+      event: "whatsapp_webhook_verification",
+      verified,
+      verifyTokenConfigured: Boolean(VERIFY_TOKEN),
+      receivedAt: new Date().toISOString()
+    }));
+    if (verified) return send(res, 200, challenge);
     return send(res, 403, "Webhook verification failed");
   }
 
   if (req.method === "POST" && url.pathname === "/webhook") {
+    console.log(JSON.stringify({
+      event: "whatsapp_webhook_http_request",
+      method: req.method,
+      path: url.pathname,
+      contentType: req.headers["content-type"] || null,
+      contentLength: req.headers["content-length"] || null,
+      signatureHeaderPresent: Boolean(req.headers["x-hub-signature-256"]),
+      appSecretConfigured: Boolean(APP_SECRET),
+      receivedAt: new Date().toISOString()
+    }));
     try {
       const rawBody = await readBody(req);
-      if (!validSignature(rawBody, req.headers["x-hub-signature-256"])) {
+      const signatureValid = validSignature(rawBody, req.headers["x-hub-signature-256"]);
+      console.log(JSON.stringify({
+        event: "whatsapp_webhook_signature_check",
+        signatureValid,
+        bodyBytes: rawBody.length,
+        receivedAt: new Date().toISOString()
+      }));
+      if (!signatureValid) {
         return send(res, 401, "Invalid webhook signature");
       }
       let payload;
