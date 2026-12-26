@@ -13,7 +13,9 @@ async function loadWorkspace(){
  const {data:members,error}=await supabase.from("bh_memberships").select("id,tenant_id,role,status,bh_tenants(id,name,slug,status,brand_name,logo_url,primary_color)").eq("user_id",currentUser.id).eq("status","active");
  if(error) throw error;
  if(!members?.length) throw new Error("No active business workspace is assigned to this account. Please contact the workspace owner.");
- currentMembership=members[0];activeTenant=currentMembership.bh_tenants;\n const {data:adminRow,error:adminError}=await supabase.from("bh_platform_admins").select("user_id").eq("user_id",currentUser.id).maybeSingle();\n if(adminError) throw adminError; isPlatformAdmin=!!adminRow; $("platform-tab").classList.toggle("hidden",!isPlatformAdmin);
+ currentMembership=members[0];activeTenant=currentMembership.bh_tenants;
+ const {data:adminRow,error:adminError}=await supabase.from("bh_platform_admins").select("user_id").eq("user_id",currentUser.id).maybeSingle();
+ if(adminError) throw adminError; isPlatformAdmin=!!adminRow; $("platform-tab").classList.toggle("hidden",!isPlatformAdmin);
  if(!activeTenant||activeTenant.status==="suspended"||activeTenant.status==="closed") throw new Error("This business workspace is unavailable.");
  $("tenant-title").textContent=activeTenant.brand_name||activeTenant.name;
  $("identity").textContent=currentUser.email+" · "+currentMembership.role;
@@ -30,7 +32,8 @@ async function loadPlatformTenants(){
  $("tenant-list").innerHTML=data?.length?data.map(t=>`<article class="data-row tenant-row"><div><b>${escapeHtml(t.brand_name||t.name)}</b><small>${escapeHtml(t.slug)} · ${escapeHtml(t.status)} · ${new Date(t.created_at).toLocaleDateString()}</small></div><div class="tenant-actions"><select aria-label="Workspace status" data-tenant-status="${t.id}"><option value="trial" ${t.status==="trial"?"selected":""}>Trial</option><option value="active" ${t.status==="active"?"selected":""}>Active</option><option value="suspended" ${t.status==="suspended"?"selected":""}>Suspended</option><option value="closed" ${t.status==="closed"?"selected":""}>Closed</option></select><button class="outline-button tenant-save" data-tenant-save="${t.id}">Save status</button></div></article>`).join(""):"<p class='muted'>No tenant workspaces found.</p>";
  $("tenant-list").querySelectorAll("[data-tenant-save]").forEach(button=>button.addEventListener("click",async()=>{const id=button.dataset.tenantSave;const status=$("tenant-list").querySelector(`[data-tenant-status="${id}"]`).value;button.disabled=true;try{const {error}=await supabase.rpc("bh_platform_set_tenant_status",{p_tenant_id:id,p_status:status});if(error)throw error;say("app-message","Workspace status updated.");await loadPlatformTenants();}catch(err){say("app-message",err.message,true)}finally{button.disabled=false}}));
 }
-\nasync function count(table){const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq("tenant_id",activeTenant.id);if(error)throw error;return count??0}
+
+async function count(table){const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq("tenant_id",activeTenant.id);if(error)throw error;return count??0}
 async function refreshDashboard(){
  const [leads,products,orders,conversations]=await Promise.all([count("bh_leads"),count("bh_products"),count("bh_orders"),count("bh_conversations")]);
  $("lead-count").textContent=leads;$("product-count").textContent=products;$("order-count").textContent=orders;$("conversation-count").textContent=conversations;
