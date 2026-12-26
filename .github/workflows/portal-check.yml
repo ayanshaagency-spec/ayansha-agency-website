@@ -1,0 +1,38 @@
+name: Business Hub portal checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "portal.js"
+      - "portal.html"
+      - "portal.css"
+      - ".github/workflows/portal-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "portal.js"
+      - "portal.html"
+      - "portal.css"
+      - ".github/workflows/portal-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  portal-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate portal JavaScript syntax
+        run: node --check portal.js
+      - name: Verify required portal files
+        run: |
+          test -s portal.html
+          test -s portal.css
+          test -s portal.js
