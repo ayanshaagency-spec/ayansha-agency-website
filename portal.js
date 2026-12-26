@@ -3,7 +3,7 @@ const SUPABASE_URL="https://jylhgefjhexqtwdlxlqt.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_dNkHtx40HUnWL86Z8N4CZQ_opwt7cB0";
 const supabase=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=id=>document.getElementById(id);
-let activeTenant=null, currentMembership=null, currentUser=null;
+let activeTenant=null, currentMembership=null, currentUser=null, isPlatformAdmin=false;
 const say=(id,msg,error=false)=>{const el=$(id);if(el){el.textContent=msg;el.classList.toggle("error",error)}};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=value=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value||0));
@@ -13,7 +13,7 @@ async function loadWorkspace(){
  const {data:members,error}=await supabase.from("bh_memberships").select("id,tenant_id,role,status,bh_tenants(id,name,slug,status,brand_name,logo_url,primary_color)").eq("user_id",currentUser.id).eq("status","active");
  if(error) throw error;
  if(!members?.length) throw new Error("No active business workspace is assigned to this account. Please contact the workspace owner.");
- currentMembership=members[0];activeTenant=currentMembership.bh_tenants;
+ currentMembership=members[0];activeTenant=currentMembership.bh_tenants;\n const {data:adminRow,error:adminError}=await supabase.from("bh_platform_admins").select("user_id").eq("user_id",currentUser.id).maybeSingle();\n if(adminError) throw adminError; isPlatformAdmin=!!adminRow; $("platform-tab").classList.toggle("hidden",!isPlatformAdmin);
  if(!activeTenant||activeTenant.status==="suspended"||activeTenant.status==="closed") throw new Error("This business workspace is unavailable.");
  $("tenant-title").textContent=activeTenant.brand_name||activeTenant.name;
  $("identity").textContent=currentUser.email+" · "+currentMembership.role;
@@ -21,9 +21,16 @@ async function loadWorkspace(){
  document.documentElement.style.setProperty("--purple",activeTenant.primary_color||"#6558d3");
  $("brand-form").elements.brand_name.value=activeTenant.brand_name||activeTenant.name;
  $("brand-form").elements.primary_color.value=activeTenant.primary_color||"#6558d3";
- showDashboard();await refreshDashboard();
+ showDashboard();await refreshDashboard(); if(isPlatformAdmin) await loadPlatformTenants();
 }
-async function count(table){const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq("tenant_id",activeTenant.id);if(error)throw error;return count??0}
+
+async function loadPlatformTenants(){
+ const {data,error}=await supabase.from("bh_tenants").select("id,name,slug,status,brand_name,created_at").order("created_at",{ascending:false}).limit(100);
+ if(error)throw error;
+ $("tenant-list").innerHTML=data?.length?data.map(t=>`<article class="data-row tenant-row"><div><b>${escapeHtml(t.brand_name||t.name)}</b><small>${escapeHtml(t.slug)} · ${escapeHtml(t.status)} · ${new Date(t.created_at).toLocaleDateString()}</small></div><div class="tenant-actions"><select aria-label="Workspace status" data-tenant-status="${t.id}"><option value="trial" ${t.status==="trial"?"selected":""}>Trial</option><option value="active" ${t.status==="active"?"selected":""}>Active</option><option value="suspended" ${t.status==="suspended"?"selected":""}>Suspended</option><option value="closed" ${t.status==="closed"?"selected":""}>Closed</option></select><button class="outline-button tenant-save" data-tenant-save="${t.id}">Save status</button></div></article>`).join(""):"<p class='muted'>No tenant workspaces found.</p>";
+ $("tenant-list").querySelectorAll("[data-tenant-save]").forEach(button=>button.addEventListener("click",async()=>{const id=button.dataset.tenantSave;const status=$("tenant-list").querySelector(`[data-tenant-status="${id}"]`).value;button.disabled=true;try{const {error}=await supabase.rpc("bh_platform_set_tenant_status",{p_tenant_id:id,p_status:status});if(error)throw error;say("app-message","Workspace status updated.");await loadPlatformTenants();}catch(err){say("app-message",err.message,true)}finally{button.disabled=false}}));
+}
+\nasync function count(table){const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq("tenant_id",activeTenant.id);if(error)throw error;return count??0}
 async function refreshDashboard(){
  const [leads,products,orders,conversations]=await Promise.all([count("bh_leads"),count("bh_products"),count("bh_orders"),count("bh_conversations")]);
  $("lead-count").textContent=leads;$("product-count").textContent=products;$("order-count").textContent=orders;$("conversation-count").textContent=conversations;
@@ -49,5 +56,5 @@ $("product-form").addEventListener("submit",async e=>{e.preventDefault();const f
 $("order-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;try{await withTenantInsert("bh_orders",{order_number:"AH-"+Date.now(),customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim()||null,total_amount:Number(f.total_amount.value),currency:"INR",created_by:currentUser.id});f.reset();say("app-message","Order saved.");}catch(err){say("app-message",err.message,true)}});
 $("brand-form").addEventListener("submit",async e=>{e.preventDefault();if(!["owner","admin"].includes(currentMembership.role)){say("settings-message","Only workspace owners and admins can update branding.",true);return}const f=e.currentTarget;try{const {error}=await supabase.from("bh_tenants").update({brand_name:f.brand_name.value.trim()||activeTenant.name,primary_color:f.primary_color.value}).eq("id",activeTenant.id);if(error)throw error;activeTenant.brand_name=f.brand_name.value.trim()||activeTenant.name;activeTenant.primary_color=f.primary_color.value;document.documentElement.style.setProperty("--purple",activeTenant.primary_color);say("settings-message","Brand settings saved.");}catch(err){say("settings-message",err.message,true)}});
 document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b===button));document.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("hidden",p.id!=="tab-"+button.dataset.tab));}));
-supabase.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"){$("login-form").classList.add("hidden");$("password-update").classList.remove("hidden");showLogin();return}if(event==="SIGNED_OUT"||!session){currentUser=null;activeTenant=null;showLogin();$("connection").textContent="Signed out";return}if(["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED","USER_UPDATED"].includes(event)){currentUser=session.user;queueMicrotask(async()=>{try{await loadWorkspace();$("connection").textContent="Connected securely";say("auth-message","");}catch(err){showLogin();say("auth-message",err.message,true);await supabase.auth.signOut();}});}});
+supabase.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"){$("login-form").classList.add("hidden");$("password-update").classList.remove("hidden");showLogin();return}if(event==="SIGNED_OUT"||!session){currentUser=null;activeTenant=null;isPlatformAdmin=false;$("platform-tab").classList.add("hidden");showLogin();$("connection").textContent="Signed out";return}if(["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED","USER_UPDATED"].includes(event)){currentUser=session.user;queueMicrotask(async()=>{try{await loadWorkspace();$("connection").textContent="Connected securely";say("auth-message","");}catch(err){showLogin();say("auth-message",err.message,true);await supabase.auth.signOut();}});}});
 $("connection").textContent="Secure connection ready";
