@@ -1,1 +1,52 @@
-document.querySelectorAll('.switch button').forEach(button=>{button.addEventListener('click',()=>{document.querySelectorAll('.switch button').forEach(item=>item.classList.remove('active'));button.classList.add('active');document.getElementById('admin-view').classList.toggle('hidden',button.dataset.view!=='admin');document.getElementById('client-view').classList.toggle('hidden',button.dataset.view!=='client');});});
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.90.1";
+const SUPABASE_URL="https://jylhgefjhexqtwdlxlqt.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_dNkHtx40HUnWL86Z8N4CZQ_opwt7cB0";
+const supabase=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const $=id=>document.getElementById(id);
+let activeTenant=null, currentMembership=null, currentUser=null;
+const say=(id,msg,error=false)=>{const el=$(id);if(el){el.textContent=msg;el.classList.toggle("error",error)}};
+const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=value=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value||0));
+function showLogin(){ $("auth-panel").classList.remove("hidden");$("dashboard").classList.add("hidden");}
+function showDashboard(){ $("auth-panel").classList.add("hidden");$("dashboard").classList.remove("hidden");}
+async function loadWorkspace(){
+ const {data:members,error}=await supabase.from("bh_memberships").select("id,tenant_id,role,status,bh_tenants(id,name,slug,status,brand_name,logo_url,primary_color)").eq("user_id",currentUser.id).eq("status","active");
+ if(error) throw error;
+ if(!members?.length) throw new Error("No active business workspace is assigned to this account. Please contact the workspace owner.");
+ currentMembership=members[0];activeTenant=currentMembership.bh_tenants;
+ if(!activeTenant||activeTenant.status==="suspended"||activeTenant.status==="closed") throw new Error("This business workspace is unavailable.");
+ $("tenant-title").textContent=activeTenant.brand_name||activeTenant.name;
+ $("identity").textContent=currentUser.email+" · "+currentMembership.role;
+ $("role-label").textContent="WORKSPACE "+currentMembership.role.toUpperCase();
+ document.documentElement.style.setProperty("--purple",activeTenant.primary_color||"#6558d3");
+ $("brand-form").elements.brand_name.value=activeTenant.brand_name||activeTenant.name;
+ $("brand-form").elements.primary_color.value=activeTenant.primary_color||"#6558d3";
+ showDashboard();await refreshDashboard();
+}
+async function count(table){const {count,error}=await supabase.from(table).select("id",{count:"exact",head:true}).eq("tenant_id",activeTenant.id);if(error)throw error;return count??0}
+async function refreshDashboard(){
+ const [leads,products,orders,conversations]=await Promise.all([count("bh_leads"),count("bh_products"),count("bh_orders"),count("bh_conversations")]);
+ $("lead-count").textContent=leads;$("product-count").textContent=products;$("order-count").textContent=orders;$("conversation-count").textContent=conversations;
+ await Promise.all([loadLeads(),loadProducts(),loadOrders(),loadConversations()]);
+}
+async function renderRows(table,target,columns,empty){
+ const {data,error}=await supabase.from(table).select(columns.select).eq("tenant_id",activeTenant.id).order(columns.order||"created_at",{ascending:false}).limit(50);
+ if(error)throw error;
+ $(target).innerHTML=data?.length?data.map(row=>columns.render(row)).join(""):`<p class="muted empty">${empty}</p>`;
+}
+const row=(title,detail)=>`<article class="data-row"><div><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></div></article>`;
+async function loadLeads(){await renderRows("bh_leads","leads-list",{select:"name,phone,email,stage,created_at",render:r=>row(r.name,[r.phone,r.email,r.stage].filter(Boolean).join(" · "))},"No leads yet. Add your first enquiry above.");}
+async function loadProducts(){await renderRows("bh_products","products-list",{select:"name,sku,price,currency,is_active,created_at",render:r=>row(r.name,[r.sku,money(r.price),r.is_active?"Active":"Inactive"].filter(Boolean).join(" · "))},"No products yet. Add your first catalogue item.");}
+async function loadOrders(){await renderRows("bh_orders","orders-list",{select:"order_number,customer_name,customer_phone,total_amount,status,created_at",render:r=>row(r.order_number+" · "+r.customer_name,[r.customer_phone,money(r.total_amount),r.status].filter(Boolean).join(" · "))},"No orders have been recorded yet.");}
+async function loadConversations(){await renderRows("bh_conversations","conversations-list",{select:"contact_name,contact_phone,channel,status,last_message_at,created_at",render:r=>row(r.contact_name||r.contact_phone||"Customer",[r.channel,r.status,r.last_message_at?new Date(r.last_message_at).toLocaleString():""].filter(Boolean).join(" · "))},"No conversations are available yet.");}
+async function withTenantInsert(table,values){const {error}=await supabase.from(table).insert({...values,tenant_id:activeTenant.id});if(error)throw error;await refreshDashboard();}
+$("login-form").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;say("auth-message","Signing in…");try{const {error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;}catch(err){say("auth-message",err.message||"Unable to sign in.",true)}finally{button.disabled=false}});
+$("forgot").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email){say("auth-message","Enter your email address first.",true);return}try{const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;say("auth-message","If the account exists, a password reset email has been sent. Check your inbox.");}catch(err){say("auth-message",err.message,true)}});
+$("logout").addEventListener("click",async()=>{const {error}=await supabase.auth.signOut();if(error)say("app-message",error.message,true);});
+$("lead-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;try{await withTenantInsert("bh_leads",{name:f.name.value.trim(),phone:f.phone.value.trim()||null,email:f.email.value.trim()||null,created_by:currentUser.id});f.reset();say("app-message","Lead saved.");}catch(err){say("app-message",err.message,true)}});
+$("product-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;try{await withTenantInsert("bh_products",{name:f.name.value.trim(),sku:f.sku.value.trim()||null,price:Number(f.price.value),currency:"INR"});f.reset();say("app-message","Product saved.");}catch(err){say("app-message",err.message,true)}});
+$("order-form").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget;try{await withTenantInsert("bh_orders",{order_number:"AH-"+Date.now(),customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim()||null,total_amount:Number(f.total_amount.value),currency:"INR",created_by:currentUser.id});f.reset();say("app-message","Order saved.");}catch(err){say("app-message",err.message,true)}});
+$("brand-form").addEventListener("submit",async e=>{e.preventDefault();if(!["owner","admin"].includes(currentMembership.role)){say("settings-message","Only workspace owners and admins can update branding.",true);return}const f=e.currentTarget;try{const {error}=await supabase.from("bh_tenants").update({brand_name:f.brand_name.value.trim()||activeTenant.name,primary_color:f.primary_color.value}).eq("id",activeTenant.id);if(error)throw error;activeTenant.brand_name=f.brand_name.value.trim()||activeTenant.name;activeTenant.primary_color=f.primary_color.value;document.documentElement.style.setProperty("--purple",activeTenant.primary_color);say("settings-message","Brand settings saved.");}catch(err){say("settings-message",err.message,true)}});
+document.querySelectorAll(".tab").forEach(button=>button.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b===button));document.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("hidden",p.id!=="tab-"+button.dataset.tab));}));
+supabase.auth.onAuthStateChange(async(event,session)=>{if(event==="SIGNED_OUT"||!session){currentUser=null;activeTenant=null;showLogin();$("connection").textContent="Signed out";return}if(event==="INITIAL_SESSION"||event==="SIGNED_IN"||event==="TOKEN_REFRESHED"||event==="USER_UPDATED"){currentUser=session.user;try{await loadWorkspace();$("connection").textContent="Connected securely";say("auth-message","");}catch(err){showLogin();say("auth-message",err.message,true);await supabase.auth.signOut();}}});
+$("connection").textContent="Secure connection ready";
