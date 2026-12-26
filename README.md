@@ -1,1 +1,33 @@
-# ayansha-agency-website
+# Ayansha Agency — Business Hub
+
+Existing Ayansha Agency static website and secure multi-tenant Business Hub portal.
+
+## Live URLs
+- Website: https://ayanshaagency-spec.github.io/ayansha-agency-website/
+- Business Hub: https://ayanshaagency-spec.github.io/ayansha-agency-website/portal.html
+
+## Business Hub
+- Supabase Auth email/password sign-in, session persistence and password recovery.
+- Tenant membership lookup and workspace status validation.
+- Tenant-scoped CRM leads, products, orders and conversation summaries.
+- Workspace branding (owner/admin only).
+- Data access remains protected by Supabase RLS; browser filters are not treated as a security boundary.
+
+## Deployment
+GitHub Pages workflow publishes the static website and portal assets only. The WhatsApp backend remains a separate service under `whatsapp-backend/` and is not published to Pages.
+
+## Required Supabase configuration
+The portal uses the project's publishable key (safe for browser use with correctly configured RLS). Never place a service-role key or Meta/WhatsApp secret in frontend files. Configure Supabase Auth redirect URLs for the production portal URL and local development URL.
+
+## WhatsApp integration status
+The existing webhook service is kept separate. Tenant-aware persistent event ingestion, outbound messaging, per-tenant credentials/templates, retry queue and durable idempotency require a protected server-side integration before WhatsApp can be advertised as live multi-tenant functionality.
+
+## Security notes
+- Confirm Supabase leaked-password protection is enabled in Authentication settings.
+- Use strong account passwords and MFA where available.
+- Keep all privileged keys in server-side environment variables.
+- Test RLS with two separate tenant accounts before onboarding external clients.
+- Platform admin access is provisioned in a trusted database table, not browser metadata.
+
+## Current implementation scope
+The portal is an MVP workspace interface. Billing, payment reconciliation, team invitations, file/logo storage, full audit trail, production WhatsApp inbox/send, custom-domain provisioning and comprehensive automated end-to-end tests remain follow-up work.
