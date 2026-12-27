@@ -1,0 +1,68 @@
+name: Business Hub portal checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "portal.js"
+      - "portal.html"
+      - "portal.css"
+      - ".github/workflows/portal-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "portal.js"
+      - "portal.html"
+      - "portal.css"
+      - ".github/workflows/portal-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  portal-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate portal JavaScript syntax
+        run: node --check portal.js
+      - name: Verify required portal files and UI contract
+        run: |
+          test -s portal.html
+          test -s portal.css
+          test -s portal.js
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const html = readFileSync('portal.html', 'utf8');
+          const js = readFileSync('portal.js', 'utf8');
+          for (const id of [
+            'auth-panel', 'login-form', 'password-update', 'dashboard',
+            'lead-form', 'product-form', 'order-form', 'brand-form',
+            'tenant-list', 'platform-tab', 'connection', 'workspace-picker'
+          ]) {
+            assert.ok(html.includes(`id="${id}"`) || html.includes(`id='${id}'`), `Missing UI element: ${id}`);
+          }
+          for (const marker of [
+            'signInWithPassword', 'resetPasswordForEmail', 'updateUser',
+            'bh_platform_set_tenant_status', 'bh_memberships', 'bh_leads',
+            'bh_products', 'bh_orders', 'bindCrudButtons', 'data-edit-'
+          ]) {
+            assert.ok(js.includes(marker), `Missing portal behavior: ${marker}`);
+          }
+          assert.ok(!/service_role|secret_key/i.test(js), 'Privileged key reference found in browser code');
+          assert.ok(js.includes('workspaceMembers.length>1'), 'Multi-workspace selection missing');
+          assert.ok(js.includes('elements.namedItem'), 'Safe named form-field access missing');
+          assert.ok(js.includes('bh_platform_set_tenant_status'), 'Platform admin status RPC missing');
+          assert.ok(js.includes('async function bindCrudButtons'), 'CRUD action handler implementation missing');
+          assert.ok(js.includes('const rowWithActions='), 'CRUD controls must render inside their record row');
+          assert.ok(js.includes('button.closest(".data-row").after(form)'), 'Edit form placement missing');
+          assert.ok(js.includes('stage:["new","contacted","qualified","won","lost"]'), 'Lead stage options must match database constraints');
+          assert.ok(js.includes('status:["new","confirmed","processing","dispatched","delivered","cancelled"]'), 'Order status options must match database constraints');
+          console.log('Portal UI contract checks passed.');
+          NODE
