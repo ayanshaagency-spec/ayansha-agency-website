@@ -11,22 +11,25 @@ Existing Ayansha Agency static website and secure multi-tenant Business Hub port
 - Tenant membership lookup and workspace status validation.
 - Tenant-scoped CRM leads, products, orders and conversation summaries.
 - Workspace branding (owner/admin only).
+- Platform-admin tenant status controls enforced by a database-side authorization function.
 - Data access remains protected by Supabase RLS; browser filters are not treated as a security boundary.
 
 ## Deployment
 GitHub Pages workflow publishes the static website and portal assets only. The WhatsApp backend remains a separate service under `whatsapp-backend/` and is not published to Pages.
 
-## Required Supabase configuration
+## Supabase configuration
 The portal uses the project's publishable key (safe for browser use with correctly configured RLS). Never place a service-role key or Meta/WhatsApp secret in frontend files. Configure Supabase Auth redirect URLs for the production portal URL and local development URL.
+
+The existing Free-plan development workflow can continue without leaked-password protection. Supabase currently reports that optional Auth hardening as disabled; enable it if/when the project plan supports it before onboarding external customers or declaring production security sign-off. This setting is not required to continue ordinary development and testing.
 
 ## WhatsApp integration status
 The existing webhook service is kept separate. Tenant-aware persistent event ingestion, outbound messaging, per-tenant credentials/templates, retry queue and durable idempotency require a protected server-side integration before WhatsApp can be advertised as live multi-tenant functionality.
 
 ## Security notes
-- Confirm Supabase leaked-password protection is enabled in Authentication settings.
 - Use strong account passwords and MFA where available.
 - Keep all privileged keys in server-side environment variables.
 - Test RLS with two separate tenant accounts before onboarding external clients.
+- Verify the Auth redirect allow-list before production onboarding.
 - Platform admin access is provisioned in a trusted database table, not browser metadata.
 
 ## Current implementation scope
