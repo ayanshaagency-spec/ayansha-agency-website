@@ -31,8 +31,30 @@ jobs:
           node-version: 22
       - name: Validate portal JavaScript syntax
         run: node --check portal.js
-      - name: Verify required portal files
+      - name: Verify required portal files and UI contract
         run: |
           test -s portal.html
           test -s portal.css
           test -s portal.js
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const html = readFileSync('portal.html', 'utf8');
+          const js = readFileSync('portal.js', 'utf8');
+          for (const id of [
+            'auth-panel', 'login-form', 'password-update', 'dashboard',
+            'lead-form', 'product-form', 'order-form', 'brand-form',
+            'tenant-list', 'platform-tab', 'connection'
+          ]) {
+            assert.match(html, new RegExp('id=["\\']' + id + '["\\']'), `Missing UI element: ${id}`);
+          }
+          for (const marker of [
+            'signInWithPassword', 'resetPasswordForEmail', 'updateUser',
+            'bh_platform_set_tenant_status', 'bh_memberships', 'bh_leads',
+            'bh_products', 'bh_orders'
+          ]) {
+            assert.ok(js.includes(marker), `Missing portal behavior: ${marker}`);
+          }
+          assert.ok(!/service_role|secret_key/i.test(js), 'Privileged key reference found in browser code');
+          console.log('Portal UI contract checks passed.');
+          NODE
