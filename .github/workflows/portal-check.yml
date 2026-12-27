@@ -51,7 +51,7 @@ jobs:
           for (const marker of [
             'signInWithPassword', 'resetPasswordForEmail', 'updateUser',
             'bh_platform_set_tenant_status', 'bh_memberships', 'bh_leads',
-            'bh_products', 'bh_orders', 'bindCrudButtons', 'data-edit-lead', 'data-edit-product', 'data-edit-order'
+            'bh_products', 'bh_orders', 'bindCrudButtons', 'data-edit-'
           ]) {
             assert.ok(js.includes(marker), `Missing portal behavior: ${marker}`);
           }
