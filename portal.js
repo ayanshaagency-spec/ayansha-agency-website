@@ -60,9 +60,35 @@ async function renderRows(table,target,columns,empty){
  $(target).innerHTML=data?.length?data.map(row=>columns.render(row)).join(""):`<p class="muted empty">${empty}</p>`;
 }
 const row=(title,detail)=>`<article class="data-row"><div><b>${escapeHtml(title)}</b><small>${escapeHtml(detail)}</small></div></article>`;
-async function loadLeads(){await renderRows("bh_leads","leads-list",{select:"name,phone,email,stage,created_at",render:r=>row(r.name,[r.phone,r.email,r.stage].filter(Boolean).join(" · "))},"No leads yet. Add your first enquiry above.");}
-async function loadProducts(){await renderRows("bh_products","products-list",{select:"name,sku,price,currency,is_active,created_at",render:r=>row(r.name,[r.sku,money(r.price),r.is_active?"Active":"Inactive"].filter(Boolean).join(" · "))},"No products yet. Add your first catalogue item.");}
-async function loadOrders(){await renderRows("bh_orders","orders-list",{select:"order_number,customer_name,customer_phone,total_amount,status,created_at",render:r=>row(r.order_number+" · "+r.customer_name,[r.customer_phone,money(r.total_amount),r.status].filter(Boolean).join(" · "))},"No orders have been recorded yet.");}
+async function loadLeads(){await renderRows("bh_leads","leads-list",{select:"id,name,phone,email,stage,created_at",render:r=>row(r.name,[r.phone,r.email,r.stage].filter(Boolean).join(" · "))+"<button type=\"button\" class=\"outline-button\" data-edit-lead=\""+escapeHtml(r.id)+"\">Edit</button>"+(["owner","admin"].includes(currentMembership.role)?" <button type=\"button\" class=\"danger-button\" data-delete-lead=\""+escapeHtml(r.id)+"\">Delete</button>":"")}, "No leads yet. Add your first enquiry above.");bindCrudButtons("leads-list","bh_leads","lead",["name","phone","email","stage"]);}
+async function loadProducts(){await renderRows("bh_products","products-list",{select:"id,name,sku,price,is_active,created_at",render:r=>row(r.name,[r.sku,money(r.price),r.is_active?"Active":"Inactive"].filter(Boolean).join(" · "))+"<button type=\"button\" class=\"outline-button\" data-edit-product=\""+escapeHtml(r.id)+"\">Edit</button>"+(["owner","admin"].includes(currentMembership.role)?" <button type=\"button\" class=\"danger-button\" data-delete-product=\""+escapeHtml(r.id)+"\">Delete</button>":"")}, "No products yet. Add your first catalogue item.");bindCrudButtons("products-list","bh_products","product",["name","sku","price","is_active"]);}
+async function loadOrders(){await renderRows("bh_orders","orders-list",{select:"id,order_number,customer_name,customer_phone,total_amount,status,created_at",render:r=>row(r.order_number+" · "+r.customer_name,[r.customer_phone,money(r.total_amount),r.status].filter(Boolean).join(" · "))+"<button type=\"button\" class=\"outline-button\" data-edit-order=\""+escapeHtml(r.id)+"\">Edit</button>"+(["owner","admin"].includes(currentMembership.role)?" <button type=\"button\" class=\"danger-button\" data-delete-order=\""+escapeHtml(r.id)+"\">Delete</button>":"")}, "No orders have been recorded yet.");bindCrudButtons("orders-list","bh_orders","order",["customer_name","customer_phone","total_amount","status"]);}
+
+async function bindCrudButtons(target,table,kind,fields){
+ const host=$(target);
+ host.querySelectorAll("[data-edit-"+kind+"]").forEach(button=>button.addEventListener("click",async()=>{
+  const id=button.getAttribute("data-edit-"+kind),{data,error}=await supabase.from(table).select(fields.join(",")).eq("id",id).eq("tenant_id",activeTenant.id).maybeSingle();
+  if(error||!data){say("app-message",error?.message||"Record unavailable.",true);return;}
+  const form=document.createElement("form");form.className="edit-inline-form";form.setAttribute("aria-label","Edit "+kind);
+  for(const field of fields){const label=document.createElement("label"),input=document.createElement("input");label.textContent=field.replaceAll("_"," ");input.name=field;
+   if(typeof data[field]==="boolean"){input.type="checkbox";input.checked=data[field];}
+   else {input.value=data[field]??"";if(["price","total_amount"].includes(field)){input.type="number";input.min="0";input.step="0.01";}}
+   if(["name","customer_name","price","total_amount"].includes(field))input.required=true;
+   label.append(input);form.append(label);
+  }
+  const save=document.createElement("button");save.type="submit";save.className="button";save.textContent="Save";form.append(save);
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="outline-button";cancel.textContent="Cancel";cancel.onclick=()=>form.remove();form.append(cancel);
+  button.closest(".data-row").after(form);
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const values={};for(const field of fields){const input=form.elements.namedItem(field);values[field]=input.type==="checkbox"?input.checked:input.value.trim();if(["phone","email","sku","customer_phone"].includes(field)&&!values[field])values[field]=null;if(["price","total_amount"].includes(field))values[field]=Number(values[field]);}
+   try{const result=await supabase.from(table).update(values).eq("id",id).eq("tenant_id",activeTenant.id);if(result.error)throw result.error;form.remove();await refreshDashboard();say("app-message",kind+" updated.");}catch(err){say("app-message",err.message,true);save.disabled=false;}
+  };
+ }));
+ host.querySelectorAll("[data-delete-"+kind+"]").forEach(button=>button.addEventListener("click",async()=>{
+  if(!confirm("Delete this "+kind+"? This cannot be undone."))return;button.disabled=true;
+  try{const result=await supabase.from(table).delete().eq("id",button.getAttribute("data-delete-"+kind)).eq("tenant_id",activeTenant.id);if(result.error)throw result.error;await refreshDashboard();say("app-message",kind+" deleted.");}catch(err){say("app-message",err.message,true);button.disabled=false;}
+ }));
+}
+
 async function loadConversations(){await renderRows("bh_conversations","conversations-list",{select:"contact_name,contact_phone,channel,status,last_message_at,created_at",render:r=>row(r.contact_name||r.contact_phone||"Customer",[r.channel,r.status,r.last_message_at?new Date(r.last_message_at).toLocaleString():""].filter(Boolean).join(" · "))},"No conversations are available yet.");}
 async function withTenantInsert(table,values){const {error}=await supabase.from(table).insert({...values,tenant_id:activeTenant.id});if(error)throw error;await refreshDashboard();}
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;say("auth-message","Signing in…");try{const {error}=await supabase.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;}catch(err){say("auth-message",err.message||"Unable to sign in.",true)}finally{button.disabled=false}});
