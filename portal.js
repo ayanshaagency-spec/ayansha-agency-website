@@ -12,7 +12,7 @@ function showDashboard(){ $("auth-panel").classList.add("hidden");$("dashboard")
 async function loadWorkspace(){
  const {data:members,error}=await supabase.from("bh_memberships").select("id,tenant_id,role,status,bh_tenants(id,name,slug,status,brand_name,logo_url,primary_color)").eq("user_id",currentUser.id).eq("status","active");
  if(error) throw error;
- workspaceMembers=(members||[]).filter(m=>m.bh_tenants);
+ workspaceMembers=(members||[]).filter(m=>m.bh_tenants&&!["suspended","closed"].includes(m.bh_tenants.status));
  if(!workspaceMembers.length) throw new Error("No active business workspace is assigned to this account. Please contact the workspace owner.");
  currentMembership=workspaceMembers[0];activeTenant=currentMembership.bh_tenants;
  const picker=$("workspace-picker"), selector=$("workspace-select");
