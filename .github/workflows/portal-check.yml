@@ -44,17 +44,20 @@ jobs:
           for (const id of [
             'auth-panel', 'login-form', 'password-update', 'dashboard',
             'lead-form', 'product-form', 'order-form', 'brand-form',
-            'tenant-list', 'platform-tab', 'connection'
+            'tenant-list', 'platform-tab', 'connection', 'workspace-picker'
           ]) {
             assert.ok(html.includes(`id="${id}"`) || html.includes(`id='${id}'`), `Missing UI element: ${id}`);
           }
           for (const marker of [
             'signInWithPassword', 'resetPasswordForEmail', 'updateUser',
             'bh_platform_set_tenant_status', 'bh_memberships', 'bh_leads',
-            'bh_products', 'bh_orders'
+            'bh_products', 'bh_orders', 'bindCrudButtons', 'data-edit-lead', 'data-edit-product', 'data-edit-order'
           ]) {
             assert.ok(js.includes(marker), `Missing portal behavior: ${marker}`);
           }
           assert.ok(!/service_role|secret_key/i.test(js), 'Privileged key reference found in browser code');
+          assert.ok(js.includes('workspaceMembers.length>1'), 'Multi-workspace selection missing');
+          assert.ok(js.includes('elements.namedItem'), 'Safe named form-field access missing');
+          assert.ok(js.includes('bh_platform_set_tenant_status'), 'Platform admin status RPC missing');
           console.log('Portal UI contract checks passed.');
           NODE
