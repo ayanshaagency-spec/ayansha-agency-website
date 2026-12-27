@@ -59,5 +59,10 @@ jobs:
           assert.ok(js.includes('workspaceMembers.length>1'), 'Multi-workspace selection missing');
           assert.ok(js.includes('elements.namedItem'), 'Safe named form-field access missing');
           assert.ok(js.includes('bh_platform_set_tenant_status'), 'Platform admin status RPC missing');
+          assert.ok(js.includes('async function bindCrudButtons'), 'CRUD action handler implementation missing');
+          assert.ok(js.includes('const rowWithActions='), 'CRUD controls must render inside their record row');
+          assert.ok(js.includes('button.closest(".data-row").after(form)'), 'Edit form placement missing');
+          assert.ok(js.includes('stage:["new","contacted","qualified","won","lost"]'), 'Lead stage options must match database constraints');
+          assert.ok(js.includes('status:["new","confirmed","processing","dispatched","delivered","cancelled"]'), 'Order status options must match database constraints');
           console.log('Portal UI contract checks passed.');
           NODE
