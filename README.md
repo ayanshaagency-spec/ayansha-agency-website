@@ -8,7 +8,8 @@ Existing Ayansha Agency static website and secure multi-tenant Business Hub port
 
 ## Business Hub
 - Supabase Auth email/password sign-in, session persistence and password recovery.
-- Tenant membership lookup and workspace status validation.
+- Tenant membership lookup, workspace status validation and multi-workspace switching.
+- Role-aware forms and tenant-scoped lead/product/order create, read, update and delete controls (deletion is restricted to owner/admin by UI and RLS).
 - Tenant-scoped CRM leads, products, orders and conversation summaries.
 - Workspace branding (owner/admin only).
 - Platform-admin tenant status controls enforced by a database-side authorization function.
@@ -33,4 +34,4 @@ The existing webhook service is kept separate. Tenant-aware persistent event ing
 - Platform admin access is provisioned in a trusted database table, not browser metadata.
 
 ## Current implementation scope
-The portal is an MVP workspace interface. Billing, payment reconciliation, team invitations, file/logo storage, full audit trail, production WhatsApp inbox/send, custom-domain provisioning and comprehensive automated end-to-end tests remain follow-up work.
+The portal remains an MVP workspace interface. Automated CI validates JavaScript syntax and required UI/behavior contracts. Authenticated browser E2E and two-tenant RLS isolation tests require dedicated test accounts and an authenticated browser session; they have not been represented as passed. Billing, payment reconciliation, team invitations, file/logo storage, full audit trail, production WhatsApp inbox/send, custom-domain provisioning and comprehensive end-to-end tests remain follow-up work.
