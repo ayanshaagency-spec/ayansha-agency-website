@@ -46,7 +46,7 @@ jobs:
             'lead-form', 'product-form', 'order-form', 'brand-form',
             'tenant-list', 'platform-tab', 'connection'
           ]) {
-            assert.match(html, new RegExp('id=["\\']' + id + '["\\']'), `Missing UI element: ${id}`);
+            assert.ok(html.includes(`id="${id}"`) || html.includes(`id='${id}'`), `Missing UI element: ${id}`);
           }
           for (const marker of [
             'signInWithPassword', 'resetPasswordForEmail', 'updateUser',
