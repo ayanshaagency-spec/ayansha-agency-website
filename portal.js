@@ -15,6 +15,12 @@ async function loadWorkspace(){
  workspaceMembers=(members||[]).filter(m=>m.bh_tenants);
  if(!workspaceMembers.length) throw new Error("No active business workspace is assigned to this account. Please contact the workspace owner.");
  currentMembership=workspaceMembers[0];activeTenant=currentMembership.bh_tenants;
+ const picker=$("workspace-picker"), selector=$("workspace-select");
+ if(workspaceMembers.length>1){
+  selector.innerHTML=workspaceMembers.map(m=>`<option value="${escapeHtml(m.id)}">${escapeHtml(m.bh_tenants.brand_name||m.bh_tenants.name)}</option>`).join("");
+  selector.value=currentMembership.id;picker.classList.remove("hidden");
+  selector.onchange=async()=>{const selected=workspaceMembers.find(m=>m.id===selector.value);if(!selected)return;currentMembership=selected;activeTenant=selected.bh_tenants;try{await applyWorkspace();}catch(err){say("app-message",err.message,true);}};
+ }else{picker.classList.add("hidden");selector.onchange=null;}
  const {data:adminRow,error:adminError}=await supabase.from("bh_platform_admins").select("user_id").eq("user_id",currentUser.id).maybeSingle();
  if(adminError) throw adminError;
  isPlatformAdmin=!!adminRow;$("platform-tab").classList.toggle("hidden",!isPlatformAdmin);
